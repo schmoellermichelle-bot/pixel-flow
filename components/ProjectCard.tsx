@@ -1,38 +1,63 @@
 import Link from 'next/link';
 import { StatusBadge } from './StatusBadge';
-import { Calendar, User } from 'lucide-react';
+import { Calendar } from 'lucide-react';
 
 interface ProjectCardProps {
     id: string;
     clientName: string;
+    secondaryName?: string;
     albumType: string;
-    eventDate: string; // ISO string
+    eventDate: string;
     status: string;
 }
 
-export function ProjectCard({ id, clientName, albumType, eventDate, status }: ProjectCardProps) {
-    const date = new Date(eventDate).toLocaleDateString('pt-BR');
+export function ProjectCard({ id, clientName, secondaryName, albumType, eventDate, status }: ProjectCardProps) {
+    const date = new Date(eventDate).toLocaleDateString('pt-BR', {
+        day: '2-digit', month: 'short', year: 'numeric'
+    });
 
     return (
-        <Link href={`/projects/${id}`} className="block group">
-            <div className="bg-white border border-gray-100 rounded-2xl p-6 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 h-full">
-                <div className="flex justify-between items-start mb-4">
-                    <div className="flex-1 pr-4">
-                        <span className="inline-block px-2.5 py-1 text-xs font-semibold tracking-wide text-gray-500 bg-gray-50 rounded-md mb-2.5 uppercase">
-                            {albumType}
-                        </span>
-                        <h3 className="font-bold text-xl text-gray-900 group-hover:text-blue-600 transition-colors line-clamp-2">
-                            {clientName}
-                        </h3>
-                    </div>
-                    <div className="flex-shrink-0">
-                        <StatusBadge status={status} />
-                    </div>
+        <Link href={`/projects/${id}`} className="block group animate-fade-up">
+            <div
+                className="h-full rounded-2xl p-5 transition-all duration-200 card-hover"
+                style={{
+                    background: 'var(--surface)',
+                    border: '1.5px solid var(--border)',
+                }}
+            >
+                {/* Top row */}
+                <div className="flex items-start justify-between gap-3 mb-4">
+                    <span
+                        className="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-lg"
+                        style={{ background: 'var(--surface-2)', color: 'var(--text-muted)' }}
+                    >
+                        {albumType}
+                    </span>
+                    <StatusBadge status={status} />
                 </div>
 
-                <div className="flex items-center text-sm text-gray-500 pt-4 border-t border-gray-50 mt-auto">
-                    <Calendar className="w-4 h-4 mr-2" />
-                    <span>{date}</span>
+                {/* Client name */}
+                <div className="mb-4">
+                    <h3
+                        className="font-display text-xl font-semibold leading-tight group-hover:opacity-70 transition-opacity"
+                        style={{ color: 'var(--text-primary)' }}
+                    >
+                        {clientName}
+                        {secondaryName && (
+                            <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
+                                {' '}& {secondaryName}
+                            </span>
+                        )}
+                    </h3>
+                </div>
+
+                {/* Footer */}
+                <div
+                    className="flex items-center gap-1.5 pt-4 text-xs font-medium"
+                    style={{ borderTop: '1px solid var(--border)', color: 'var(--text-muted)' }}
+                >
+                    <Calendar className="w-3.5 h-3.5" />
+                    {date}
                 </div>
             </div>
         </Link>

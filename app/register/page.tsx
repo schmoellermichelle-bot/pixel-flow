@@ -3,8 +3,6 @@
 import { useActionState } from 'react';
 import { register } from '@/app/lib/actions';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
 
 export default function RegisterPage() {
     const [errorMessage, formAction, isPending] = useActionState(
@@ -12,88 +10,107 @@ export default function RegisterPage() {
         undefined,
     );
 
-    const router = useRouter();
+    const inputStyle = {
+        background: 'var(--surface)',
+        border: '1.5px solid var(--border)',
+        color: 'var(--text-primary)',
+        outline: 'none',
+    };
 
-    // This is a naive way to handle success, ideally server action returns state object {success: true}
-    // But for simple string return:
-    // We can modify action to return object? Let's stick to string for now and manual check or just login user immediately.
-    // Actually, `register` action above creates user but doesn't sign them in.
-    // The user will have to login.
+    const handleFocus = (e: React.FocusEvent<HTMLInputElement>) =>
+        (e.target.style.borderColor = 'var(--accent)');
+    const handleBlur = (e: React.FocusEvent<HTMLInputElement>) =>
+        (e.target.style.borderColor = 'var(--border)');
 
     return (
-        <div className="flex min-h-screen items-center justify-center bg-gray-50 p-4">
-            <div className="w-full max-w-md space-y-8 bg-white p-8 shadow-lg rounded-xl">
-                <div className="text-center">
-                    <h1 className="text-3xl font-bold text-gray-900">Pixel Flow</h1>
-                    <h2 className="mt-2 text-xl font-medium text-gray-600">Criar Conta</h2>
+        <div className="min-h-screen flex items-center justify-center p-6" style={{ background: 'var(--bg)' }}>
+            <div className="w-full max-w-md animate-fade-up">
+                {/* Logo */}
+                <div className="flex items-center gap-3 mb-10 justify-center">
+                    <div
+                        className="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold"
+                        style={{ background: 'var(--text-primary)', color: 'var(--bg)' }}
+                    >
+                        PF
+                    </div>
+                    <span className="font-display text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        Pixel Flow
+                    </span>
                 </div>
 
-                <form action={formAction} className="mt-8 space-y-6">
-                    <div className="space-y-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700">Nome</label>
-                            <input
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-                                id="name"
-                                type="text"
-                                name="name"
-                                placeholder="Seu Nome"
-                                required
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700">Email</label>
-                            <input
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-                                id="email"
-                                type="email"
-                                name="email"
-                                placeholder="m@example.com"
-                                required
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700">Senha</label>
-                            <input
-                                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-                                id="password"
-                                type="password"
-                                name="password"
-                                required
-                                minLength={6}
-                            />
-                        </div>
+                <div
+                    className="rounded-2xl p-8"
+                    style={{ background: 'var(--surface)', border: '1.5px solid var(--border)' }}
+                >
+                    <div className="mb-8">
+                        <h1
+                            className="font-display text-2xl font-semibold mb-1"
+                            style={{ color: 'var(--text-primary)' }}
+                        >
+                            Criar conta
+                        </h1>
+                        <p style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>
+                            Sua conta precisa ser aprovada pelo admin para acessar.
+                        </p>
                     </div>
 
-                    <div className="flex flex-col gap-4">
+                    <form action={formAction} className="space-y-4">
+                        {[
+                            { id: 'name', label: 'Nome completo', type: 'text', placeholder: 'Seu nome' },
+                            { id: 'email', label: 'Email', type: 'email', placeholder: 'seu@email.com' },
+                            { id: 'password', label: 'Senha', type: 'password', placeholder: '••••••••' },
+                        ].map(({ id, label, type, placeholder }) => (
+                            <div key={id}>
+                                <label
+                                    className="block text-sm font-medium mb-2"
+                                    style={{ color: 'var(--text-secondary)' }}
+                                >
+                                    {label}
+                                </label>
+                                <input
+                                    id={id}
+                                    type={type}
+                                    name={id}
+                                    placeholder={placeholder}
+                                    required
+                                    minLength={type === 'password' ? 6 : undefined}
+                                    className="w-full px-4 py-3 rounded-xl text-sm transition-all"
+                                    style={inputStyle}
+                                    onFocus={handleFocus}
+                                    onBlur={handleBlur}
+                                />
+                            </div>
+                        ))}
+
+                        {errorMessage && (
+                            <div
+                                className="px-4 py-3 rounded-xl text-sm"
+                                style={{ background: 'var(--red-light)', color: 'var(--red)' }}
+                            >
+                                {errorMessage}
+                            </div>
+                        )}
+
                         <button
                             type="submit"
                             disabled={isPending}
-                            className="flex w-full justify-center rounded-md border border-transparent bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50"
+                            className="w-full py-3 rounded-xl text-sm font-semibold transition-all disabled:opacity-60 mt-2"
+                            style={{
+                                background: 'var(--text-primary)',
+                                color: 'var(--bg)',
+                            }}
                         >
-                            {isPending ? 'Criando...' : 'Registrar'}
+                            {isPending ? 'Criando...' : 'Criar conta'}
                         </button>
-                        <div className="text-center text-sm">
+
+                        <p className="text-center text-sm pt-1" style={{ color: 'var(--text-muted)' }}>
                             Já tem uma conta?{' '}
-                            <Link href="/login" className="font-medium text-indigo-600 hover:text-indigo-500">
+                            <Link href="/login" className="font-medium" style={{ color: 'var(--accent-dark)' }}>
                                 Entrar
                             </Link>
-                        </div>
-                    </div>
-
-                    <div
-                        className="flex h-8 items-end space-x-1"
-                        aria-live="polite"
-                        aria-atomic="true"
-                    >
-                        {errorMessage && (
-                            <p className="text-sm text-red-500">{errorMessage}</p>
-                        )}
-                        {!errorMessage && !isPending && (
-                            <p className="text-sm text-gray-500">Se o registro for bem sucedido, faça login.</p>
-                        )}
-                    </div>
-                </form>
+                        </p>
+                    </form>
+                </div>
             </div>
         </div>
     );

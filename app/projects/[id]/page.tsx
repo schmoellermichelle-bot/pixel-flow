@@ -1,10 +1,12 @@
 import prisma from '@/lib/prisma';
 import Link from 'next/link';
-import { ArrowLeft, CheckCircle, Circle, DollarSign, FileText, Wallet, Plus } from 'lucide-react';
+import { ArrowLeft, CheckCircle, Circle, DollarSign, FileText, Wallet, Plus, TrendingUp, TrendingDown } from 'lucide-react';
 import { ProjectActions } from './ProjectActions';
 import { ReadjustmentAlert } from './ReadjustmentAlert';
 import { ProjectFiles } from './ProjectFiles';
 import { StatusBadge } from '@/components/StatusBadge';
+import { auth } from '@/auth';
+import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,62 +14,36 @@ interface PageProps {
     params: Promise<{ id: string }>;
 }
 
-import { auth } from '@/auth';
-import { redirect } from 'next/navigation';
-
 export default async function ProjectDetailsPage({ params }: PageProps) {
     const session = await auth();
-    if (!session?.user?.id) {
-        redirect('/login');
-    }
+    if (!session?.user?.id) redirect('/login');
 
     const { id } = await params;
 
     const project = await prisma.albumProject.findFirst({
         where: { id, userId: session.user.id },
         include: {
-            client: true, // Removed nested include
-            albumType: true, // Added direct include
-            selectedBindery: {
-                include: {
-                    prices: true
-                }
-            },
-            files: {
-                orderBy: { createdAt: 'desc' }
-            }
+            client: true,
+            albumType: true,
+            selectedBindery: { include: { prices: true } },
+            files: { orderBy: { createdAt: 'desc' } }
         },
     });
 
-    if (!project) {
-        return <div>Projeto não encontrado</div>;
-    }
-
-    // --- Lógica de Negócio ---
+    if (!project) return <div>Projeto não encontrado</div>;
 
     const eventDate = new Date(project.client.eventDate);
+    const albumType = project.albumType;
 
-    // 2. Cálculos Financeiros
-    const albumType = project.albumType; // Accessed directly
-
-    // Receita (O que o cliente paga)
-    const revenueBase = project.isContracted ? 0 : albumType.salePriceBase; // Updated flag check
+    const revenueBase = project.isContracted ? 0 : albumType.salePriceBase;
     const revenueExtras = project.extraPages * albumType.salePriceExtraPage;
     const revenueOthers = project.extrasCost;
     const revenueReadjustment = project.readjustmentValue || 0;
-
     const revenueTotal = revenueBase + revenueExtras + revenueOthers + revenueReadjustment;
 
-    // Despesa (O que o fotógrafo paga)
-    let costBase = 0;
-    let costExtras = 0;
-
+    let costBase = 0, costExtras = 0;
     if (project.selectedBindery) {
-        // Buscar o preço específico desta encadernadora para este álbum
-        const priceTable = project.selectedBindery.prices.find(
-            (p) => p.albumTypeId === albumType.id
-        );
-
+        const priceTable = project.selectedBindery.prices.find(p => p.albumTypeId === albumType.id);
         if (priceTable) {
             costBase = priceTable.costBase;
             costExtras = project.extraPages * priceTable.costExtraPage;
@@ -76,8 +52,8 @@ export default async function ProjectDetailsPage({ params }: PageProps) {
     const costTotal = costBase + costExtras;
     const profit = revenueTotal - costTotal;
 
-    // --- Formatação de Moeda ---
-    const formatMoney = (val: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
+    const formatMoney = (val: number) =>
+        new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
 
     const steps = [
         { key: 'CONTRACTED', label: 'Contratado' },
@@ -88,42 +64,39 @@ export default async function ProjectDetailsPage({ params }: PageProps) {
         { key: 'BINDING', label: 'Encadernação' },
         { key: 'DELIVERED', label: 'Entregue' },
     ];
+    if (project.status === 'CANCELLED') steps.push({ key: 'CANCELLED', label: 'Cancelado' });
 
-    if (project.status === 'CANCELLED') {
-        steps.push({ key: 'CANCELLED', label: 'Cancelado' });
-    }
-
-    const currentStepIndex = steps.findIndex((s) => s.key === project.status);
-
-    // --- Templates de Mensagem ---
+    const currentStepIndex = steps.findIndex(s => s.key === project.status);
     const templates = await prisma.messageTemplate.findMany();
-
     const getTemplate = (type: string) => {
         const found = templates.find(t => t.type === type);
         return found ? { subject: found.subject, content: found.content } : null;
     };
-
-    const approvalTemplates = {
-        whatsapp: getTemplate('APPROVAL_WHATSAPP'),
-        email: getTemplate('APPROVAL_EMAIL')
-    };
-
-    const deliveryTemplates = {
-        whatsapp: getTemplate('DELIVERY_WHATSAPP'),
-        email: getTemplate('DELIVERY_EMAIL')
-    };
+    const approvalTemplates = { whatsapp: getTemplate('APPROVAL_WHATSAPP'), email: getTemplate('APPROVAL_EMAIL') };
+    const deliveryTemplates = { whatsapp: getTemplate('DELIVERY_WHATSAPP'), email: getTemplate('DELIVERY_EMAIL') };
 
     return (
-        <div className="min-h-screen bg-gray-50 p-8">
-            <div className="max-w-5xl mx-auto">
+        <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
+            {/* Top nav */}
+            <div
+                className="sticky top-0 z-20 px-6 lg:px-10 py-4"
+                style={{
+                    background: 'rgba(247,245,242,0.85)',
+                    backdropFilter: 'blur(12px)',
+                    borderBottom: '1px solid var(--border)',
+                }}
+            >
                 <Link
                     href="/"
-                    className="inline-flex items-center text-gray-600 hover:text-gray-900 mb-6 transition-colors"
+                    className="inline-flex items-center gap-2 text-sm font-medium transition-colors"
+                    style={{ color: 'var(--text-secondary)' }}
                 >
-                    <ArrowLeft className="w-4 h-4 mr-2" />
-                    Voltar para Dashboard
+                    <ArrowLeft className="w-4 h-4" />
+                    Voltar ao Dashboard
                 </Link>
+            </div>
 
+            <div className="max-w-5xl mx-auto px-6 lg:px-10 py-8 space-y-6">
                 {/* Alerta de Reajuste */}
                 <ReadjustmentAlert
                     projectId={project.id}
@@ -131,70 +104,106 @@ export default async function ProjectDetailsPage({ params }: PageProps) {
                     currentReadjustmentValue={project.readjustmentValue}
                 />
 
-                {/* Header */}
-                <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-                    <div className="flex justify-between items-start">
+                {/* Header card */}
+                <div
+                    className="rounded-2xl p-6 animate-fade-up"
+                    style={{ background: 'var(--surface)', border: '1.5px solid var(--border)' }}
+                >
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                         <div>
-                            <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                                {project.client.name} {project.client.secondaryName && <span className="text-gray-400 font-normal">& {project.client.secondaryName}</span>}
-                            </h1>
-                            <div className="text-gray-500 space-y-1">
-                                <p>Data do Evento: {eventDate.toLocaleDateString('pt-BR')}</p>
-                                <div className="flex items-center gap-2">
-                                    <p className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded text-sm font-medium inline-block">
-                                        {albumType.name}
-                                    </p>
-                                    {project.isContracted && (
-                                        <span className="text-xs text-gray-400 border border-gray-200 px-2 py-0.5 rounded">Incluso no Contrato</span>
-                                    )}
-                                    {project.historicalContractValue && (
-                                        <span className="text-xs text-yellow-700 bg-yellow-50 border border-yellow-200 px-2 py-0.5 rounded">
-                                            Contrato Antigo: {formatMoney(project.historicalContractValue)}
-                                        </span>
-                                    )}
-                                </div>
+                            <div className="flex flex-wrap items-center gap-2 mb-3">
+                                <StatusBadge status={project.status} size="md" />
+                                <span
+                                    className="text-xs font-semibold px-2.5 py-1 rounded-lg uppercase tracking-wider"
+                                    style={{ background: 'var(--surface-2)', color: 'var(--text-muted)' }}
+                                >
+                                    {albumType.name}
+                                </span>
+                                {project.isContracted && (
+                                    <span
+                                        className="text-xs font-medium px-2.5 py-1 rounded-lg"
+                                        style={{ background: 'var(--accent-light)', color: 'var(--accent-dark)' }}
+                                    >
+                                        Incluso no contrato
+                                    </span>
+                                )}
                             </div>
-                        </div>
-
-                        <div>
-                            <Link
-                                href={`/projects/new?clientId=${project.clientId}`}
-                                className="inline-flex items-center gap-2 bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+                            <h1
+                                className="font-display text-3xl font-semibold leading-tight"
+                                style={{ color: 'var(--text-primary)' }}
                             >
-                                <Plus className="w-4 h-4" />
-                                Adicionar Álbum Extra
-                            </Link>
+                                {project.client.name}
+                                {project.client.secondaryName && (
+                                    <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
+                                        {' '}& {project.client.secondaryName}
+                                    </span>
+                                )}
+                            </h1>
+                            <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
+                                Evento em {eventDate.toLocaleDateString('pt-BR', { dateStyle: 'long' })}
+                            </p>
                         </div>
+                        <Link
+                            href={`/projects/new?clientId=${project.clientId}`}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all whitespace-nowrap"
+                            style={{
+                                background: 'var(--surface-2)',
+                                color: 'var(--text-secondary)',
+                                border: '1.5px solid var(--border)',
+                            }}
+                        >
+                            <Plus className="w-4 h-4" />
+                            Álbum Extra
+                        </Link>
                     </div>
                 </div>
 
-                {/* Progress Stepper */}
-                <div className="bg-white rounded-lg shadow-sm p-6 mb-6 overflow-x-auto">
-                    <h2 className="text-lg font-semibold mb-4">Progresso</h2>
+                {/* Progress stepper */}
+                <div
+                    className="rounded-2xl p-6 overflow-x-auto"
+                    style={{ background: 'var(--surface)', border: '1.5px solid var(--border)' }}
+                >
+                    <h2
+                        className="text-sm font-semibold uppercase tracking-wider mb-5"
+                        style={{ color: 'var(--text-muted)' }}
+                    >
+                        Progresso do Projeto
+                    </h2>
                     <div className="flex items-center min-w-max">
                         {steps.map((step, index) => {
                             const isCompleted = index < currentStepIndex;
                             const isCurrent = index === currentStepIndex;
-
                             return (
                                 <div key={step.key} className="flex items-center">
-                                    <div className={`flex flex-col items-center relative z-10`}>
+                                    <div className="flex flex-col items-center">
                                         <div
-                                            className={`w-8 h-8 rounded-full flex items-center justify-center border-2 transition-colors ${isCompleted || isCurrent
-                                                ? 'bg-blue-600 border-blue-600 text-white'
-                                                : 'bg-white border-gray-300 text-gray-300'
-                                                }`}
+                                            className="w-8 h-8 rounded-full flex items-center justify-center transition-all"
+                                            style={{
+                                                background: isCompleted || isCurrent ? 'var(--accent)' : 'var(--surface-2)',
+                                                border: isCurrent ? '2px solid var(--accent)' : '2px solid transparent',
+                                                color: isCompleted || isCurrent ? 'white' : 'var(--text-muted)',
+                                                boxShadow: isCurrent ? '0 0 0 4px var(--accent-light)' : 'none',
+                                            }}
                                         >
-                                            {isCompleted ? <CheckCircle className="w-5 h-5" /> : <span className="text-xs font-bold">{index + 1}</span>}
+                                            {isCompleted
+                                                ? <CheckCircle className="w-4 h-4" />
+                                                : <span style={{ fontSize: '11px', fontWeight: 700 }}>{index + 1}</span>
+                                            }
                                         </div>
-                                        <span className={`text-xs mt-2 font-medium ${isCurrent ? 'text-blue-600' : 'text-gray-500'}`}>
+                                        <span
+                                            className="text-xs mt-2 font-medium whitespace-nowrap"
+                                            style={{ color: isCurrent ? 'var(--accent-dark)' : 'var(--text-muted)' }}
+                                        >
                                             {step.label}
                                         </span>
                                     </div>
                                     {index < steps.length - 1 && (
                                         <div
-                                            className={`h-1 w-16 mx-2 ${index < currentStepIndex ? 'bg-blue-600' : 'bg-gray-200'
-                                                }`}
+                                            className="h-0.5 mx-2"
+                                            style={{
+                                                width: '48px',
+                                                background: index < currentStepIndex ? 'var(--accent)' : 'var(--border)',
+                                            }}
                                         />
                                     )}
                                 </div>
@@ -203,13 +212,19 @@ export default async function ProjectDetailsPage({ params }: PageProps) {
                     </div>
                 </div>
 
+                {/* Main content grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* Coluna 1: Ações */}
-                    <div className="lg:col-span-1 space-y-6">
-                        <div className="bg-white rounded-lg shadow-sm p-6">
-                            <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                                <Circle className="w-5 h-5 text-blue-600" />
-                                Gerenciar Projeto
+                    {/* Left: Actions + Contact */}
+                    <div className="space-y-4">
+                        <div
+                            className="rounded-2xl p-6"
+                            style={{ background: 'var(--surface)', border: '1.5px solid var(--border)' }}
+                        >
+                            <h2
+                                className="text-sm font-semibold uppercase tracking-wider mb-4"
+                                style={{ color: 'var(--text-muted)' }}
+                            >
+                                Gerenciar
                             </h2>
                             <ProjectActions
                                 projectId={project.id}
@@ -226,103 +241,149 @@ export default async function ProjectDetailsPage({ params }: PageProps) {
                             />
                         </div>
 
-                        <div className="bg-white rounded-lg shadow-sm p-6">
-                            <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                                <FileText className="w-5 h-5 text-gray-600" />
+                        <div
+                            className="rounded-2xl p-6"
+                            style={{ background: 'var(--surface)', border: '1.5px solid var(--border)' }}
+                        >
+                            <h2
+                                className="text-sm font-semibold uppercase tracking-wider mb-4"
+                                style={{ color: 'var(--text-muted)' }}
+                            >
                                 Contato
                             </h2>
-                            <div className="space-y-3 text-sm">
-                                <p><span className="font-medium">Email:</span> {project.client.email || 'Não informado'}</p>
-                                <p><span className="font-medium">WhatsApp:</span> {project.client.phone || 'Não informado'}</p>
+                            <div className="space-y-3">
+                                {[
+                                    { label: 'Email', value: project.client.email },
+                                    { label: 'WhatsApp', value: project.client.phone },
+                                ].map(({ label, value }) => (
+                                    <div key={label}>
+                                        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                                            {label}
+                                        </span>
+                                        <p className="mt-0.5 text-sm font-medium" style={{ color: value ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                                            {value || 'Não informado'}
+                                        </p>
+                                    </div>
+                                ))}
                             </div>
                         </div>
                     </div>
 
-                    {/* Coluna 2: Financeiro */}
+                    {/* Right: Financial */}
                     <div className="lg:col-span-2">
-                        <div className="bg-white rounded-lg shadow-sm p-6 h-full">
-                            <h2 className="text-lg font-semibold mb-6 flex items-center gap-2">
-                                <Wallet className="w-5 h-5 text-green-600" />
+                        <div
+                            className="rounded-2xl p-6 h-full"
+                            style={{ background: 'var(--surface)', border: '1.5px solid var(--border)' }}
+                        >
+                            <h2
+                                className="text-sm font-semibold uppercase tracking-wider mb-6"
+                                style={{ color: 'var(--text-muted)' }}
+                            >
                                 Resumo Financeiro
                             </h2>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                {/* Receitas */}
-                                <div className="bg-green-50 rounded-lg p-4 border border-green-100">
-                                    <h3 className="font-bold text-green-800 mb-3 border-b border-green-200 pb-2">Receita (Cliente)</h3>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                {/* Revenue */}
+                                <div
+                                    className="rounded-xl p-4"
+                                    style={{ background: 'var(--green-light)', border: '1px solid #B8E5CF' }}
+                                >
+                                    <div className="flex items-center gap-2 mb-4">
+                                        <TrendingUp className="w-4 h-4" style={{ color: 'var(--green)' }} />
+                                        <h3 className="font-semibold text-sm" style={{ color: 'var(--green)' }}>
+                                            Receita (Cliente)
+                                        </h3>
+                                    </div>
                                     <div className="space-y-2 text-sm">
-                                        <div className="flex justify-between">
-                                            <span>Álbum Base:</span>
-                                            <span>{formatMoney(revenueBase)}</span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                            <span>Lâminas Extras ({project.extraPages} un):</span>
-                                            <span>{formatMoney(revenueExtras)}</span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                            <span>Outros Adicionais:</span>
-                                            <span>{formatMoney(revenueOthers)}</span>
-                                        </div>
-                                        {revenueReadjustment > 0 && (
-                                            <div className="flex justify-between text-yellow-700 font-medium">
-                                                <span>Reajuste:</span>
-                                                <span>{formatMoney(revenueReadjustment)}</span>
+                                        {[
+                                            { label: 'Álbum Base', value: revenueBase },
+                                            { label: `Lâminas Extras (${project.extraPages})`, value: revenueExtras },
+                                            { label: 'Outros Adicionais', value: revenueOthers },
+                                            ...(revenueReadjustment > 0 ? [{ label: 'Reajuste', value: revenueReadjustment }] : []),
+                                        ].map(({ label, value }) => (
+                                            <div key={label} className="flex justify-between" style={{ color: 'var(--text-secondary)' }}>
+                                                <span>{label}</span>
+                                                <span className="font-medium">{formatMoney(value)}</span>
                                             </div>
-                                        )}
-                                        <div className="flex justify-between font-bold text-lg pt-2 border-t border-green-200 text-green-900">
-                                            <span>Total Receita:</span>
+                                        ))}
+                                        <div
+                                            className="flex justify-between font-bold pt-2"
+                                            style={{ borderTop: '1px solid #B8E5CF', color: 'var(--green)', fontSize: '15px' }}
+                                        >
+                                            <span>Total</span>
                                             <span>{formatMoney(revenueTotal)}</span>
                                         </div>
                                     </div>
                                 </div>
 
-                                {/* Despesas */}
-                                <div className="bg-red-50 rounded-lg p-4 border border-red-100">
-                                    <h3 className="font-bold text-red-800 mb-3 border-b border-red-200 pb-2">Despesa (Produção)</h3>
+                                {/* Costs */}
+                                <div
+                                    className="rounded-xl p-4"
+                                    style={{ background: 'var(--red-light)', border: '1px solid #F5C0BC' }}
+                                >
+                                    <div className="flex items-center gap-2 mb-4">
+                                        <TrendingDown className="w-4 h-4" style={{ color: 'var(--red)' }} />
+                                        <h3 className="font-semibold text-sm" style={{ color: 'var(--red)' }}>
+                                            Despesa (Produção)
+                                        </h3>
+                                    </div>
                                     <div className="space-y-2 text-sm">
-                                        <div className="flex justify-between">
-                                            <span className="text-gray-600">Encadernadora:</span>
-                                            <span className="font-medium">{project.selectedBindery?.name || 'Não Selecionada'}</span>
+                                        <div className="flex justify-between" style={{ color: 'var(--text-secondary)' }}>
+                                            <span>Encadernadora</span>
+                                            <span className="font-medium truncate ml-2" style={{ color: 'var(--text-primary)' }}>
+                                                {project.selectedBindery?.name || '—'}
+                                            </span>
                                         </div>
-                                        <div className="flex justify-between">
-                                            <span>Custo Base:</span>
-                                            <span>{formatMoney(costBase)}</span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                            <span>Custo Extras ({project.extraPages} un):</span>
-                                            <span>{formatMoney(costExtras)}</span>
-                                        </div>
-                                        <div className="flex justify-between font-bold text-lg pt-2 border-t border-red-200 text-red-900">
-                                            <span>Total Custo:</span>
+                                        {[
+                                            { label: 'Custo Base', value: costBase },
+                                            { label: `Custo Extras (${project.extraPages})`, value: costExtras },
+                                        ].map(({ label, value }) => (
+                                            <div key={label} className="flex justify-between" style={{ color: 'var(--text-secondary)' }}>
+                                                <span>{label}</span>
+                                                <span className="font-medium">{formatMoney(value)}</span>
+                                            </div>
+                                        ))}
+                                        <div
+                                            className="flex justify-between font-bold pt-2"
+                                            style={{ borderTop: '1px solid #F5C0BC', color: 'var(--red)', fontSize: '15px' }}
+                                        >
+                                            <span>Total</span>
                                             <span>{formatMoney(costTotal)}</span>
                                         </div>
                                     </div>
                                 </div>
                             </div>
 
-                            {/* Lucro */}
-                            <div className="mt-8 p-4 bg-gray-50 rounded-lg border border-gray-200 flex justify-between items-center">
+                            {/* Profit */}
+                            <div
+                                className="rounded-xl p-4 flex items-center justify-between"
+                                style={{ background: 'var(--surface-2)', border: '1.5px solid var(--border)' }}
+                            >
                                 <div>
-                                    <span className="block text-gray-500 text-sm font-medium">Lucro Estimado</span>
-                                    <span className="text-xs text-gray-400">Receita - Despesa</span>
+                                    <p className="text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                                        Lucro Estimado
+                                    </p>
+                                    <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                                        Receita − Despesa de produção
+                                    </p>
                                 </div>
-                                <div className={`text-2xl font-bold ${profit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                <div
+                                    className="text-2xl font-bold font-display"
+                                    style={{ color: profit >= 0 ? 'var(--green)' : 'var(--red)' }}
+                                >
                                     {formatMoney(profit)}
                                 </div>
                             </div>
-
                         </div>
                     </div>
                 </div>
 
+                {/* Files */}
                 <ProjectFiles
                     projectId={project.id}
-                    files={project.files.map(f => ({
-                        ...f,
-                        createdAt: f.createdAt.toISOString()
-                    }))}
+                    files={project.files.map(f => ({ ...f, createdAt: f.createdAt.toISOString() }))}
                     clientName={project.client.name}
-                    projectName={project.albumType.name} // Using albumType name as project name fallback/primary
+                    projectName={project.albumType.name}
                     templates={deliveryTemplates}
                 />
             </div>
