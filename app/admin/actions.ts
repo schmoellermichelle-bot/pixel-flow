@@ -20,3 +20,19 @@ export async function approveUser(userId: string) {
 
     revalidatePath('/admin/users');
 }
+
+export async function revokeUser(userId: string) {
+    const session = await auth();
+
+    // @ts-ignore
+    if (session?.user?.role !== 'ADMIN') {
+        throw new Error('Unauthorized');
+    }
+
+    await prisma.user.update({
+        where: { id: userId },
+        data: { approved: false },
+    });
+
+    revalidatePath('/admin/users');
+}
