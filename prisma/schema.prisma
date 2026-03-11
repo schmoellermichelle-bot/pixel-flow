@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model AlbumType {
+  id                 String         @id @default(uuid())
+  name               String
+  category           String         @default("Laminado")
+  salePriceBase      Float          @default(0.0)
+  salePriceExtraPage Float          @default(0.0)
+  active             Boolean        @default(true)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  userId             String?
+  projects           AlbumProject[]
+  user               User?          @relation(fields: [userId], references: [id])
+  binderyPrices      BinderyPrice[]
+}
+
+model Bindery {
+  id          String         @id @default(uuid())
+  name        String
+  contactInfo String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  userId      String?
+  projects    AlbumProject[]
+  user        User?          @relation(fields: [userId], references: [id])
+  prices      BinderyPrice[]
+}
+
+model BinderyPrice {
+  id            String    @id @default(uuid())
+  binderyId     String
+  albumTypeId   String
+  costBase      Float     @default(0.0)
+  costExtraPage Float     @default(0.0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  albumType     AlbumType @relation(fields: [albumTypeId], references: [id])
+  bindery       Bindery   @relation(fields: [binderyId], references: [id])
+
+  @@unique([binderyId, albumTypeId])
+}
+
+model EventType {
+  id        String   @id @default(uuid())
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  userId    String?
+  clients   Client[]
+  user      User?    @relation(fields: [userId], references: [id])
+}
+
+model Client {
+  id            String         @id @default(uuid())
+  userId        String?
+  name          String
+  secondaryName String?
+  eventTypeId   String?
+  eventDate     DateTime
+  email         String?
+  phone         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  projects      AlbumProject[]
+  eventType     EventType?     @relation(fields: [eventTypeId], references: [id])
+  user          User?          @relation(fields: [userId], references: [id])
+}
+
+model AlbumProject {
+  id                      String        @id @default(uuid())
+  userId                  String?
+  name                    String?
+  clientId                String
+  albumTypeId             String
+  status                  String        @default("CONTRACTED")
+  isContracted            Boolean       @default(true)
+  extraPages              Int           @default(0)
+  extrasCost              Float         @default(0.0)
+  historicalContractValue Float?
+  readjustmentValue       Float         @default(0.0)
+  selectedBinderyId       String?
+  approvalLink            String?
+  cancellationReason      String?
+  notes                   String?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+  selectedBindery         Bindery?      @relation(fields: [selectedBinderyId], references: [id])
+  albumType               AlbumType     @relation(fields: [albumTypeId], references: [id])
+  client                  Client        @relation(fields: [clientId], references: [id])
+  user                    User?         @relation(fields: [userId], references: [id])
+  files                   ProjectFile[]
+}
+
+model ProjectFile {
+  id        String       @id @default(uuid())
+  projectId String
+  filename  String
+  url       String
+  size      Int          @default(0)
+  createdAt DateTime     @default(now())
+  project   AlbumProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model MessageTemplate {
+  id        String   @id @default(uuid())
+  type      String
+  subject   String?
+  content   String
+  updatedAt DateTime @updatedAt
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@unique([userId, type])
+}
+
+model User {
+  id               String            @id @default(cuid())
+  name             String?
+  email            String            @unique
+  password         String
+  image            String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  approved         Boolean           @default(false)
+  role             String            @default("USER")
+  albumProjects    AlbumProject[]
+  albumTypes       AlbumType[]
+  binderies        Bindery[]
+  clients          Client[]
+  eventTypes       EventType[]
+  messageTemplates MessageTemplate[]
+}
